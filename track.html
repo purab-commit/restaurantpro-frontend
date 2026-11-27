@@ -1,0 +1,620 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>RestaurantPro - Live Order Tracking</title>
+
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    >
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #080808;
+            color: white;
+        }
+
+        header {
+            background: #111;
+            padding: 20px;
+            text-align: center;
+            border-bottom: 1px solid #d9a928;
+        }
+
+        header h1 {
+            color: #d9a928;
+            margin-bottom: 5px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 25px auto;
+            padding: 15px;
+        }
+
+        .card {
+            background: #111;
+            border: 1px solid #333;
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        h2 {
+            color: #d9a928;
+            margin-bottom: 15px;
+        }
+
+        #map {
+            height: 450px;
+            width: 100%;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .status {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .message {
+            color: #bbb;
+            line-height: 1.6;
+        }
+
+        .tracking-badge {
+            display: inline-block;
+            background: #1d3827;
+            color: #7de3a1;
+            padding: 8px 12px;
+            border-radius: 20px;
+            font-size: 13px;
+            margin-top: 12px;
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-top: 15px;
+            color: #ccc;
+            font-size: 14px;
+        }
+
+        .legend span {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .legend-icon {
+            font-size: 20px;
+        }
+
+        @media (max-width: 500px) {
+            #map {
+                height: 350px;
+            }
+
+            .container {
+                padding: 10px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>RestaurantPro</h1>
+    <p>Live Order Tracking</p>
+</header>
+
+<div class="container">
+
+    <div class="card">
+        <h2>Track Your Order</h2>
+
+        <div class="status" id="orderStatus">
+            Loading order status...
+        </div>
+
+        <p class="message" id="trackingMessage">
+            Please wait while we get your delivery information.
+        </p>
+
+        <div class="tracking-badge" id="trackingBadge">
+            Connecting...
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Restaurant & Delivery Map</h2>
+
+        <div id="map"></div>
+
+        <div class="legend">
+            <span>
+                <span class="legend-icon">🍽️</span>
+                Restaurant
+            </span>
+
+            <span>
+                <span class="legend-icon">🛵</span>
+                Delivery Partner
+            </span>
+
+            <span>
+                <span class="legend-icon">🏠</span>
+                Customer
+            </span>
+        </div>
+    </div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    // Backend URL
+    const API_URL = "https://restaurantpro-backend.onrender.com";
+
+    // Restaurant Location
+    const RESTAURANT_LOCATION = [
+        26.809778,
+        75.818833
+    ];
+
+    // Get tracking token
+    const params = new URLSearchParams(
+        window.location.search
+    );
+
+    const trackingToken =
+        params.get("token") ||
+        localStorage.getItem(
+            "restaurantpro_current_tracking"
+        );
+
+    const orderStatus = document.getElementById(
+        "orderStatus"
+    );
+
+    const trackingMessage = document.getElementById(
+        "trackingMessage"
+    );
+
+    const trackingBadge = document.getElementById(
+        "trackingBadge"
+    );
+
+    // Create map
+    const map = L.map("map").setView(
+        RESTAURANT_LOCATION,
+        15
+    );
+
+    // Map tiles
+    L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+        {
+            attribution:
+                "Tiles © Esri — Sources: Esri, OpenStreetMap contributors",
+            maxZoom: 19
+        }
+    ).addTo(map);
+
+    // Restaurant icon
+    const restaurantIcon = L.divIcon({
+        className: "",
+        html: `
+            <div style="
+                background:#d9a928;
+                width:44px;
+                height:44px;
+                border-radius:50%;
+                border:3px solid white;
+                display:flex;
+                align-items:center;
+                justify-content:center;
+                font-size:23px;
+                box-shadow:0 2px 8px #000;
+            ">🍽️</div>
+        `,
+        iconSize: [44, 44],
+        iconAnchor: [22, 22]
+    });
+
+    // Delivery partner icon
+    const deliveryIcon = L.divIcon({
+        className: "",
+        html: `
+            <div style="
+                background:#d9a928;
+                width:44px;
+                height:44px;
+                border-radius:50%;
+                border:3px solid white;
+                display:flex;
+                align-items:center;
+                justify-content:center;
+                font-size:23px;
+                box-shadow:0 2px 8px #000;
+            ">🛵</div>
+        `,
+        iconSize: [44, 44],
+        iconAnchor: [22, 22]
+    });
+
+    // Customer icon
+    const customerIcon = L.divIcon({
+        className: "",
+        html: `
+            <div style="
+                background:#2478e5;
+                width:44px;
+                height:44px;
+                border-radius:50%;
+                border:3px solid white;
+                display:flex;
+                align-items:center;
+                justify-content:center;
+                font-size:23px;
+                box-shadow:0 2px 8px #000;
+            ">🏠</div>
+        `,
+        iconSize: [44, 44],
+        iconAnchor: [22, 22]
+    });
+
+    // Restaurant marker
+    const restaurantMarker = L.marker(
+        RESTAURANT_LOCATION,
+        {
+            icon: restaurantIcon
+        }
+    ).addTo(map);
+
+    restaurantMarker.bindPopup(
+        "<b>RestaurantPro Restaurant</b>"
+    );
+
+    let deliveryMarker = null;
+    let customerMarker = null;
+    let routeLine = null;
+
+    let lastDeliveryLocation = null;
+    let lastCustomerLocation = null;
+    let lastRouteRequestTime = 0;
+
+    // Draw road route
+    async function updateRoute(
+        startLatitude,
+        startLongitude,
+        endLatitude,
+        endLongitude
+    ) {
+        const now = Date.now();
+
+        // Avoid too many route requests
+        if (now - lastRouteRequestTime < 15000) {
+            return;
+        }
+
+        lastRouteRequestTime = now;
+
+        try {
+            const routeURL =
+                "https://router.project-osrm.org/route/v1/driving/" +
+                startLongitude + "," + startLatitude +
+                ";" +
+                endLongitude + "," + endLatitude +
+                "?overview=full&geometries=geojson";
+
+            const response = await fetch(routeURL);
+
+            const routeData = await response.json();
+
+            if (
+                !response.ok ||
+                !routeData.routes ||
+                routeData.routes.length === 0
+            ) {
+                return;
+            }
+
+            const coordinates =
+                routeData.routes[0].geometry.coordinates;
+
+            // Convert longitude,latitude to latitude,longitude
+            const routeCoordinates = coordinates.map(
+                coordinate => [
+                    coordinate[1],
+                    coordinate[0]
+                ]
+            );
+
+            if (routeLine) {
+                map.removeLayer(routeLine);
+            }
+
+            routeLine = L.polyline(
+                routeCoordinates,
+                {
+                    color: "#d9a928",
+                    weight: 5,
+                    opacity: 0.9
+                }
+            ).addTo(map);
+
+        } catch (error) {
+            console.error(
+                "Route loading error:",
+                error
+            );
+        }
+    }
+
+    // Add or update customer marker
+    function updateCustomerMarker(customerLocation) {
+        if (
+            !customerLocation ||
+            customerLocation.latitude == null ||
+            customerLocation.longitude == null
+        ) {
+            return null;
+        }
+
+        const position = [
+            Number(customerLocation.latitude),
+            Number(customerLocation.longitude)
+        ];
+
+        if (customerMarker) {
+            customerMarker.setLatLng(position);
+        } else {
+            customerMarker = L.marker(
+                position,
+                {
+                    icon: customerIcon
+                }
+            ).addTo(map);
+
+            customerMarker.bindPopup(
+                "<b>Customer Delivery Location</b>"
+            );
+        }
+
+        return position;
+    }
+
+    // Load order tracking
+    async function loadTracking() {
+        if (!trackingToken) {
+            orderStatus.textContent =
+                "No order tracking found.";
+
+            trackingMessage.textContent =
+                "Please place an order first.";
+
+            trackingBadge.textContent =
+                "No Active Order";
+
+            return;
+        }
+
+        try {
+            const response = await fetch(
+                `${API_URL}/api/track/${trackingToken}`
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    data.message ||
+                    "Tracking unavailable"
+                );
+            }
+
+            orderStatus.textContent =
+                "Order Status: " + data.status;
+
+            // Customer location from backend
+            const customerLocation =
+                data.customerLocation;
+
+            const customerPosition =
+                updateCustomerMarker(
+                    customerLocation
+                );
+
+            if (!customerPosition) {
+                trackingMessage.textContent =
+                    "Customer location is not available. Please place a new order and select a map location.";
+
+                trackingBadge.textContent =
+                    "Customer Location Missing";
+            }
+
+            // Delivered status
+            if (data.status === "Delivered") {
+                trackingMessage.textContent =
+                    "Your order has been delivered.";
+
+                trackingBadge.textContent =
+                    "Delivered";
+
+                return;
+            }
+
+            const location =
+                data.deliveryLocation;
+
+            let riderPosition = null;
+
+            // Check delivery partner GPS
+            if (
+                data.deliverySharing &&
+                location &&
+                location.latitude != null &&
+                location.longitude != null
+            ) {
+                riderPosition = [
+                    Number(location.latitude),
+                    Number(location.longitude)
+                ];
+
+                // Add or move delivery partner marker
+                if (deliveryMarker) {
+                    deliveryMarker.setLatLng(
+                        riderPosition
+                    );
+                } else {
+                    deliveryMarker = L.marker(
+                        riderPosition,
+                        {
+                            icon: deliveryIcon
+                        }
+                    ).addTo(map);
+
+                    deliveryMarker.bindPopup(
+                        "<b>Your Delivery Partner</b>"
+                    );
+                }
+
+                trackingMessage.textContent =
+                    "Your delivery partner is on the way to your delivery location.";
+
+                trackingBadge.textContent =
+                    "Live Location";
+
+                // Rider to customer route
+                if (customerPosition) {
+                    await updateRoute(
+                        riderPosition[0],
+                        riderPosition[1],
+                        customerPosition[0],
+                        customerPosition[1]
+                    );
+                } else {
+                    // Restaurant to rider route
+                    await updateRoute(
+                        RESTAURANT_LOCATION[0],
+                        RESTAURANT_LOCATION[1],
+                        riderPosition[0],
+                        riderPosition[1]
+                    );
+                }
+
+            } else {
+                trackingMessage.textContent =
+                    "Waiting for delivery partner to start location sharing.";
+
+                trackingBadge.textContent =
+                    "Waiting for Delivery Partner";
+
+                // Restaurant to customer route
+                if (customerPosition) {
+                    await updateRoute(
+                        RESTAURANT_LOCATION[0],
+                        RESTAURANT_LOCATION[1],
+                        customerPosition[0],
+                        customerPosition[1]
+                    );
+                }
+            }
+
+            // Fit map to all available locations
+            const points = [
+                RESTAURANT_LOCATION
+            ];
+
+            if (customerPosition) {
+                points.push(customerPosition);
+            }
+
+            if (riderPosition) {
+                points.push(riderPosition);
+            }
+
+            const locationsChanged =
+                !lastDeliveryLocation ||
+                (
+                    riderPosition &&
+                    (
+                        lastDeliveryLocation[0] !==
+                            riderPosition[0] ||
+                        lastDeliveryLocation[1] !==
+                            riderPosition[1]
+                    )
+                ) ||
+                !lastCustomerLocation ||
+                (
+                    customerPosition &&
+                    (
+                        lastCustomerLocation[0] !==
+                            customerPosition[0] ||
+                        lastCustomerLocation[1] !==
+                            customerPosition[1]
+                    )
+                );
+
+            if (locationsChanged) {
+                const bounds =
+                    L.latLngBounds(points);
+
+                map.fitBounds(
+                    bounds,
+                    {
+                        padding: [40, 40],
+                        maxZoom: 15
+                    }
+                );
+
+                if (riderPosition) {
+                    lastDeliveryLocation =
+                        riderPosition;
+                }
+
+                if (customerPosition) {
+                    lastCustomerLocation =
+                        customerPosition;
+                }
+            }
+
+        } catch (error) {
+            trackingMessage.textContent =
+                "Could not load tracking. Please try again.";
+
+            trackingBadge.textContent =
+                "Connection Error";
+
+            console.error(error);
+        }
+    }
+
+    // Load tracking immediately
+    loadTracking();
+
+    // Refresh every 4 seconds
+    setInterval(
+        loadTracking,
+        4000
+    );
+</script>
+
+</body>
+</html>
