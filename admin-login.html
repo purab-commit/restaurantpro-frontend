@@ -1,0 +1,197 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RestaurantPro Admin Login</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #080808;
+            color: white;
+            font-family: Arial, sans-serif;
+            padding: 20px;
+        }
+
+        .login-box {
+            width: 100%;
+            max-width: 400px;
+            padding: 35px;
+            background: #151515;
+            border: 1px solid #d9a928;
+            border-radius: 18px;
+            text-align: center;
+        }
+
+        h1 {
+            color: #d9a928;
+            margin-bottom: 10px;
+        }
+
+        p {
+            color: #ccc;
+        }
+
+        input {
+            width: 100%;
+            padding: 14px;
+            margin-top: 20px;
+            background: #252525;
+            color: white;
+            border: 1px solid #777;
+            border-radius: 8px;
+            font-size: 16px;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            margin-top: 20px;
+            background: #d9a928;
+            color: black;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: white;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: wait;
+        }
+
+        #error {
+            color: #ff6464;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="login-box">
+
+        <h1>RestaurantPro</h1>
+        <h2>Admin Login</h2>
+
+        <p>Enter your Admin Password</p>
+
+        <input
+            type="password"
+            id="admin-password"
+            placeholder="Enter Admin Password"
+            autocomplete="current-password"
+        >
+
+        <button id="login-button" onclick="adminLogin()">
+            Login
+        </button>
+
+        <p id="error"></p>
+
+    </div>
+
+    <script>
+        // Local testing backend address
+        const API_URL = "https://restaurantpro-backend.onrender.com";
+
+        async function adminLogin() {
+
+            const password =
+                document.getElementById("admin-password").value;
+
+            const errorMessage =
+                document.getElementById("error");
+
+            const loginButton =
+                document.getElementById("login-button");
+
+            errorMessage.textContent = "";
+
+            if (!password) {
+                errorMessage.textContent =
+                    "Please enter your Admin Password.";
+                return;
+            }
+
+            loginButton.disabled = true;
+            loginButton.textContent = "Logging in...";
+
+            try {
+
+                const response = await fetch(
+                    `${API_URL}/api/admin/login`,
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            password: password
+                        })
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        data.message || "Login failed."
+                    );
+                }
+
+                if (!data.token) {
+                    throw new Error(
+                        "Login token was not received."
+                    );
+                }
+
+                sessionStorage.setItem(
+                    "adminToken",
+                    data.token
+                );
+
+                window.location.href = "admin.html";
+
+            } catch (error) {
+
+                errorMessage.textContent =
+                    error.message === "Failed to fetch"
+                    ? "Backend is not running. Please start the server."
+                    : error.message;
+
+            } finally {
+
+                loginButton.disabled = false;
+                loginButton.textContent = "Login";
+
+            }
+        }
+
+        document.getElementById("admin-password")
+            .addEventListener("keydown", function(event) {
+
+                if (event.key === "Enter") {
+                    adminLogin();
+                }
+
+            });
+    </script>
+
+</body>
+</html>
