@@ -1,5 +1,5 @@
 
-const RESTAURANT_WHATSAPP = "919521301706";
+const RESTAURANT_WHATSAPP = "916378115594";
 const API_URL = "https://restaurantpro-backend.onrender.com";
 
 let cart = [];
